@@ -154,6 +154,14 @@ def clear():
     for w in root.winfo_children():
         w.destroy()
 
+def set_dot_color(canvas: tk.Canvas, dot, color: str):
+    canvas.itemconfig(dot, fill=color)
+
+def toggle_password_visibility(entry: tk.Entry, button: ttk.Button):
+    revealed = entry.cget("show") == ""
+    entry.config(show="*" if revealed else "")
+    button.config(text="Hide" if not revealed else "Show")
+
 # ================= DELAY =================
 
 class DelayBuffer:
@@ -166,7 +174,7 @@ class DelayBuffer:
 
         def run():
             time.sleep(delay)
-            self.callback(data)
+            root.after(0, self.callback, data) # TK updates should only be on the main thread
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -294,12 +302,17 @@ def restreamer_ui(is_restreamer: bool = True):
     ttk.Label(header_1, text="Player 1", font=("Arial", 14)).pack(side="left")
 
     ttk.Label(p1_frame, text="Password").pack()
-    ttk.Entry(p1_frame, textvariable=p1_pass, state="readonly" if is_restreamer else "normal").pack(fill="x", pady=5)
+    p1_entry = ttk.Entry(p1_frame, textvariable=p1_pass, state="readonly" if is_restreamer else "normal", show="*")
+    p1_entry.pack(fill="x", pady=5)
+
+    btn_row1 = ttk.Frame(p1_frame)
+    btn_row1.pack(pady=5)
+
+    p1_show_btn = ttk.Button(btn_row1, text="Show")
+    p1_show_btn.config(command=lambda: toggle_password_visibility(p1_entry, p1_show_btn))
+    p1_show_btn.pack(side="left", padx=5)
 
     if is_restreamer:
-        btn_row1 = ttk.Frame(p1_frame)
-        btn_row1.pack(pady=5)
-
         ttk.Button(
             btn_row1,
             text="Copy",
@@ -340,12 +353,17 @@ def restreamer_ui(is_restreamer: bool = True):
     ttk.Label(header_2, text="Player 2", font=("Arial", 14)).pack(side="left")
 
     ttk.Label(p2_frame, text="Password").pack()
-    ttk.Entry(p2_frame, textvariable=p2_pass, state="readonly" if is_restreamer else "normal").pack(fill="x", pady=5)
+    p2_entry = ttk.Entry(p2_frame, textvariable=p2_pass, state="readonly" if is_restreamer else "normal", show="*")
+    p2_entry.pack(fill="x", pady=5)
+
+    btn_row2 = ttk.Frame(p2_frame)
+    btn_row2.pack(pady=5)
+
+    p2_show_btn = ttk.Button(btn_row2, text="Show")
+    p2_show_btn.config(command=lambda: toggle_password_visibility(p2_entry, p2_show_btn))
+    p2_show_btn.pack(side="left", padx=5)
 
     if is_restreamer:
-        btn_row2 = ttk.Frame(p2_frame)
-        btn_row2.pack(pady=5)
-
         ttk.Button(
             btn_row2,
             text="Copy",
@@ -477,10 +495,11 @@ def restreamer_ui(is_restreamer: bool = True):
                                 color = "red"
                             elif delta_s > 5:
                                 color = "yellow"
+                            # TK updates should only be on the main thread
                             if d["index"] == 1:
-                                status_canvas_1.itemconfig(dot_1, fill=color)
+                                root.after(0, set_dot_color, status_canvas_1, dot_1, color)
                             elif d["index"] == 2:
-                                status_canvas_2.itemconfig(dot_2, fill=color)
+                                root.after(0, set_dot_color, status_canvas_2, dot_2, color)
                     except:
                         pass
 
@@ -591,12 +610,13 @@ def resource_path(relative_path):
         return os.path.join(sys._MEIPASS, relative_path)
     return os.path.join(os.path.abspath("."), relative_path)
 
-root = tk.Tk()
-root.title("Restream Tool")
-root.geometry("900x900")
-img_path = resource_path("krosshair.png")
-photo = tk.PhotoImage(file=img_path)
-root.iconphoto(True, photo)
+if __name__ == "__main__":
+    root = tk.Tk()
+    root.title("Restream Tool")
+    root.geometry("900x900")
+    img_path = resource_path("krosshair.png")
+    photo = tk.PhotoImage(file=img_path)
+    root.iconphoto(True, photo)
 
-main_menu()
-root.mainloop()
+    main_menu()
+    root.mainloop()

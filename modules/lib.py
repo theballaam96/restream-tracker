@@ -3,6 +3,8 @@ from enum import IntEnum, auto
 import base64
 import os
 import json
+import secrets
+import time
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -12,8 +14,18 @@ class KrosshairViewers(IntEnum):
     restreamer = auto()
     comms = auto()
 
+# We only allow packets to be replayed for up to 5 minutes -- any longer than that, and this is almost certainly a replay attack.
+MAXIMUM_PACKET_SECONDS = 5 * 60
+PROTOCOL_VERSION = 1
+
 class KrosshairState:
     def __init__(self):
+        # Replay-protection metadata
+        self.version = 0
+        self.session_id = secrets.token_hex(8)
+        self.seq = 0
+        self.timestamp = 0.0
+        self.known_sessions: dict[str, int] = {}
         # Kongs
         self.dk = False
         self.diddy = False
@@ -153,7 +165,11 @@ class KrosshairState:
         return kdf.derive(password.encode())
 
     def encrypt(self, password: str) -> str:
-        current_item_state = self.__dict__
+        self.version = PROTOCOL_VERSION
+        self.seq += 1
+        self.timestamp = time.time()
+        current_item_state = dict(self.__dict__)
+        current_item_state.pop("known_sessions")  # Must not be serialized; the server's copy would be overwritten.
         salt = os.urandom(16)
         key = self.derive_key(password, salt)
 
@@ -181,6 +197,21 @@ class KrosshairState:
     
     def decrypt(self, token: str, password: str) -> str:
         output_dict: dict = self.decryptInternals(token, password)
+
+        incoming_version = output_dict.get("version", 0)
+        if incoming_version < self.version:
+            raise Exception(f"Refusing version downgrade from {incoming_version} to {self.version}")
+
+        if incoming_version >= 1: # Replay protection was added in v1
+            incoming_session = output_dict["session_id"]
+            incoming_seq = output_dict["seq"]
+            if incoming_session in self.known_sessions:
+                if incoming_seq <= self.known_sessions[incoming_session]:
+                    return  # Ignore an out-of-order or replayed message
+            elif output_dict["timestamp"] + MAXIMUM_PACKET_SECONDS < time.time():
+                return  # Ignore messages whose creation time is too far in the past
+            self.known_sessions[incoming_session] = incoming_seq
+
         self.__dict__.update(output_dict)
 
     def getGBs(self) -> int:
